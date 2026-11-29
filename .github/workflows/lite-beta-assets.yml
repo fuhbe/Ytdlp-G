@@ -1,0 +1,35 @@
+name: Attach verified Lite Beta 1 packages
+on:
+  push:
+    branches: [feat/lite-compatible-edition]
+    paths: ['.github/workflows/lite-beta-assets.yml']
+permissions:
+  actions: read
+  contents: write
+jobs:
+  attach:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      BUILD_RUN: '46095411775'
+      BUILD_SHA: 8bb872939f0bd9e14fdd8903001c3bbeb0b2f600
+      TAG: lite-v0.1.0-beta.1
+    steps:
+      - name: Verify Windows build and release target
+        run: |
+          test "$(gh run view "$BUILD_RUN" --json conclusion,headSha --jq '.conclusion+" "+.headSha')" = "success $BUILD_SHA"
+          test "$(gh release view "$TAG" --json isDraft,isPrerelease,targetCommitish --jq '[.isDraft,.isPrerelease,.targetCommitish]|map(tostring)|join(" ")')" = "true true $BUILD_SHA"
+      - name: Check and attach packages to draft
+        run: |
+          gh run download "$BUILD_RUN" -n lite-windows -D packages
+          cd packages
+          sha256sum --check SHA256SUMS.txt
+          unzip -tq Ytdlp-G-Lite-portable.zip
+          cat RELATORIO.txt
+          cat installed-smoke.json portable-smoke.json
+          for asset in *.exe *.zip *.txt *.xml *.json *.png; do
+            gh release upload "$TAG" "$asset"
+          done
+          gh release view "$TAG" --json assets --jq '.assets[] | (.digest|sub("sha256:";""))+"  "+.name' > ../remote-sums
+          sha256sum --check ../remote-sums
